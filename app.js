@@ -2,7 +2,7 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -679,6 +679,12 @@ function parseJsonImport(obj) {
     let tags = e.tags ?? [];
     if (typeof tags === 'string') tags = parseTags(tags);
     if (!Array.isArray(tags)) tags = [];
+    if (e.kind === 'report' && Array.isArray(e.blocks)) {
+      out.push({ kind: 'report', title: String(e.title || 'Report'), subtitle: String(e.subtitle || ''),
+        periodFrom: parseDateLoose(e.period_from) || '', periodTo: parseDateLoose(e.period_to) || '',
+        madeOn: parseDateLoose(e.made_on) || todayISO(), blocks: e.blocks });
+      continue;
+    }
     const kind = e.kind === 'goal' || e.type === 'goal' ? 'goal' : 'entry';
     if (kind === 'goal') {
       out.push({
@@ -706,7 +712,7 @@ async function buildImportDraft(parsed, source, extraTag) {
   const rows = [];
   let dupes = 0;
   for (const p of parsed) {
-    if (p.kind === 'goal') { rows.push(p); continue; }
+    if (p.kind === 'goal' || p.kind === 'report') { rows.push(p); continue; }
     const date = p.date || today;
     const h = await hashText(date + '|' + (p.body || '').slice(0, 400));
     if (existing.has(h)) { dupes++; continue; }
@@ -727,6 +733,7 @@ const ICONS = {
   goals: ic('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>'),
   import: ic('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
   settings: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z"/>'),
+  reports: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   lock: ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
   face: ic('<path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><path d="M9 10v1M15 10v1M12 10v3h-1M9.5 16a4 4 0 005 0"/>'),
 };
@@ -803,11 +810,13 @@ function renderOfferFaceId() {
 
 const NAV = [
   ['home', 'Today', '#/home'], ['entries', 'Journal', '#/entries'], ['write', 'New entry', '#/edit/new'],
-  ['goals', 'Goals', '#/goals'], ['import', 'Import', '#/import'], ['settings', 'Settings', '#/settings'],
+  ['goals', 'Goals', '#/goals'], ['reports', 'Reports', '#/reports'], ['import', 'Import', '#/import'],
+  ['settings', 'Settings', '#/settings'],
 ];
 function navActive(name) {
   if (['entry', 'entries'].includes(name)) return 'entries';
   if (['goal', 'goaledit', 'goals'].includes(name)) return 'goals';
+  if (['report', 'reports'].includes(name)) return 'reports';
   if (name === 'edit') return S.route?.id === 'new' ? 'write' : 'entries';
   return name;
 }
@@ -825,7 +834,7 @@ function shell(name, inner) {
       <button class="nav-btn" data-act="lock">${ICONS.lock}<span>Lock</span></button>
     </nav>
     <main>${inner}</main>
-    <nav class="tabbar" aria-label="Main">${NAV.filter(n => n[0] !== 'import').map(n => btn(n, true)).join('')}</nav>
+    <nav class="tabbar" aria-label="Main">${NAV.filter(n => !['import', 'settings'].includes(n[0])).map(n => btn(n, true)).join('')}</nav>
   </div>`;
 }
 function route() {
@@ -842,6 +851,7 @@ function route() {
 }
 function afterRender() {
   for (const el of $$('[data-w]')) el.style.width = el.dataset.w + '%';
+  for (const el of $$('[data-h]')) el.style.height = el.dataset.h + '%';
   hydratePhotos();
   const ta = $('textarea.body-input');
   if (ta) { autosize(ta); }
@@ -895,7 +905,7 @@ const VIEWS = {
     const hr = new Date().getHours();
     const greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const today = entries.filter(e => e.date === t);
-    return `<h2 class="page">${greet}.</h2>
+    return `<div class="row between"><h2 class="page">${greet}.</h2><button class="btn small phone-only" data-act="nav" data-href="#/settings" aria-label="Settings">${ICONS.settings}</button></div>
       <p class="page-sub">${esc(fmtDate(t))}</p>
       <div class="row"><button class="btn primary" data-act="nav" data-href="#/edit/new">${today.length ? 'Write another entry' : "Write today's entry"}</button></div>
       <h3 class="sec">At a glance</h3>
@@ -1045,6 +1055,29 @@ const VIEWS = {
       </div>`;
   },
 
+  reports() {
+    const reps = [...S.items.values()].filter(i => i.kind === 'report').sort((a, b) => (b.madeOn || '').localeCompare(a.madeOn || ''));
+    return `<h2 class="page">Reports</h2>
+      <p class="page-sub">Patterns in what you write, read back to you.</p>
+      ${reps.length ? `<div class="cards">${reps.map(r => `<button class="entry" data-act="nav" data-href="#/report/${r.id}">
+          <div class="meta">${esc(fmtShort(r.madeOn))}${r.periodFrom ? ` · covers ${esc(fmtShort(r.periodFrom))} – ${esc(fmtShort(r.periodTo))}` : ''}</div>
+          <h4>${esc(r.title)}</h4>${r.subtitle ? `<p>${esc(r.subtitle)}</p>` : ''}</button>`).join('')}</div>`
+        : `<div class="empty"><span class="serif">No reports yet.</span>Ask Claude for a pattern report, then add the file in Import.</div>`}`;
+  },
+
+  report(id) {
+    const r = S.items.get(id);
+    if (!r || r.kind !== 'report') return `<div class="empty"><span class="serif">Report not found.</span></div>`;
+    return `<article class="report">
+      <div class="reader-head"><button class="btn small" data-act="nav" data-href="#/reports">← Reports</button>
+        <button class="btn small danger" data-act="deleteReport" data-id="${r.id}">Delete</button></div>
+      <div class="reader-date">${r.periodFrom ? `${esc(fmtDate(r.periodFrom))} – ${esc(fmtDate(r.periodTo))}` : esc(fmtDate(r.madeOn))}</div>
+      <h2 class="report-title">${esc(r.title)}</h2>
+      ${r.subtitle ? `<p class="page-sub">${esc(r.subtitle)}</p>` : ''}
+      ${(r.blocks || []).map(reportBlock).join('')}
+    </article>`;
+  },
+
   settings() {
     const pks = (S.meta.passkeys || []).length;
     return `<h2 class="page">Settings</h2>
@@ -1105,6 +1138,76 @@ const VIEWS = {
   },
 };
 
+/* ---------- report blocks ---------- */
+function findEntryId(date, title) {
+  const es = allEntries().filter(e => e.date === date);
+  const hit = es.find(e => title && (e.title || '') === title) || es.find(e => title && (e.body || '').startsWith(title)) || (es.length === 1 ? es[0] : null);
+  return hit?.id || null;
+}
+function evidenceHTML(ev) {
+  if (!ev?.length) return '';
+  return `<div class="chips evidence">${ev.map(x => {
+    const id = findEntryId(x.date, x.title);
+    const label = `${fmtShort(x.date)}${x.title ? ' · ' + x.title : ''}`;
+    return id ? `<button class="chip" data-act="nav" data-href="#/entry/${id}">${esc(label)}</button>` : `<span class="chip">${esc(label)}</span>`;
+  }).join('')}</div>`;
+}
+const pct = (v, max) => Math.max(2, Math.round((v / (max || 1)) * 100));
+function reportBlock(b) {
+  const head = b.title ? `<h3 class="sec">${esc(b.title)}</h3>` : '';
+  const sub = b.note ? `<p class="note rb-note">${esc(b.note)}</p>` : '';
+  switch (b.type) {
+    case 'summary':
+      return `${head}<div class="rb-summary">${(b.text || '').split('\n\n').map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+    case 'stats':
+      return `${head}<div class="stats">${(b.items || []).map(i => `<div class="stat"><b>${esc(i.value)}</b><span>${esc(i.label)}</span></div>`).join('')}</div>${sub}`;
+    case 'bars': {
+      const max = b.max || Math.max(...(b.items || []).map(i => i.value), 1);
+      return `${head}${sub}<div class="card rb-bars">${(b.items || []).map(i => `<div class="rb-bar">
+        <div class="rb-bar-top"><span>${esc(i.label)}</span><b>${esc(i.display ?? i.value)}</b></div>
+        <div class="bar ${i.tone ? 'tone-' + esc(i.tone) : ''}"><i data-w="${pct(i.value, max)}"></i></div>
+        ${i.text ? `<p class="note">${esc(i.text)}</p>` : ''}</div>`).join('')}</div>`;
+    }
+    case 'columns': {
+      const max = Math.max(...(b.items || []).map(i => i.value), 1);
+      return `${head}${sub}<div class="card rb-cols">${(b.items || []).map(i => `<div class="rb-col" title="${esc(i.label)}: ${esc(i.value)}">
+        <span class="rb-col-v">${i.value || ''}</span><div class="rb-col-track"><i data-h="${i.value ? pct(i.value, max) : 0}" class="${i.highlight ? 'hl' : ''}"></i></div><span class="rb-col-l">${esc(i.label)}</span></div>`).join('')}</div>`;
+    }
+    case 'line': {
+      const pts = b.points || [];
+      if (!pts.length) return '';
+      const W = 640, H = 200, pl = 34, pr = 24, pt = 14, pb = 26;
+      const lo = b.min ?? 1, hi = b.max ?? 5;
+      const x = i => pl + (pts.length === 1 ? 0 : i * (W - pl - pr) / (pts.length - 1));
+      const y = v => pt + (hi - v) * (H - pt - pb) / (hi - lo);
+      const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+      const grid = [hi, (hi + lo) / 2, lo].map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="rb-grid"/>`).join('');
+      const labels = (b.axis || []).map(a => `<text x="4" y="${y(a.value) + 4}" class="rb-axis">${esc(a.label)}</text>`).join('');
+      const ticks = pts.map((p, i) => (i === 0 || i === pts.length - 1 || p.mark) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" class="rb-axis">${esc(fmtShortDM(p.date))}</text>` : '').join('');
+      const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="4.5" class="rb-dot ${p.tone ? 'tone-' + esc(p.tone) : ''}"><title>${esc(fmtShort(p.date) + ' — ' + (p.label || ''))}</title></circle>`).join('');
+      return `${head}${sub}<div class="card rb-line"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(b.title || 'Chart')}">${grid}${labels}<path d="${path}" class="rb-path"/>${dots}${ticks}</svg>
+        ${b.legend ? `<div class="chips rb-legend">${b.legend.map(l => `<span class="chip"><i class="rb-key tone-${esc(l.tone)}"></i>${esc(l.label)}</span>`).join('')}</div>` : ''}</div>`;
+    }
+    case 'insights':
+      return `${head}${sub}<div class="cards">${(b.items || []).map((i, n) => `<div class="card rb-insight">
+        <div class="rb-num">${n + 1}</div><div class="grow"><h4>${esc(i.title)}</h4>
+        ${(i.text || '').split('\n\n').map(p => `<p>${esc(p)}</p>`).join('')}${evidenceHTML(i.evidence)}</div></div>`).join('')}</div>`;
+    case 'quote':
+      return `<figure class="rb-quote"><blockquote>${esc(b.text)}</blockquote>${b.cite ? `<figcaption>— you, ${esc(b.cite)}</figcaption>` : ''}</figure>`;
+    case 'goals':
+      return `${head}${sub}<div class="card">${(b.items || []).map(g => `<div class="rb-goal"><div class="row between"><b>${esc(g.title)}</b><span class="status ${esc(g.status || '')}">${esc(g.label || g.status || '')}</span></div>${g.text ? `<p class="note">${esc(g.text)}</p>` : ''}</div>`).join('')}</div>`;
+    case 'list':
+      return `${head}${sub}<ul class="card rb-list ${b.style ? 'rb-' + esc(b.style) : ''}">${(b.items || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    case 'questions':
+      return `${head}${sub}<ol class="card rb-q">${(b.items || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
+    case 'care':
+      return `<div class="card rb-care">${b.title ? `<h4>${esc(b.title)}</h4>` : ''}${(b.text || '').split('\n\n').map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+    default:
+      return '';
+  }
+}
+const fmtShortDM = iso => isoToDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 function entryListHTML() {
   const f = S.filter;
   const q = f.q.trim().toLowerCase();
@@ -1137,14 +1240,15 @@ function photoEditHTML() {
 }
 function importPreviewHTML(d) {
   const goals = d.rows.filter(r => r.kind === 'goal').length;
-  const entries = d.rows.length - goals;
+  const reports = d.rows.filter(r => r.kind === 'report').length;
+  const entries = d.rows.length - goals - reports;
   const undated = d.rows.filter(r => r.undated).length;
   return `<h3 class="sec">Preview</h3>
     <div class="card stack">
-      <p>${[entries ? `<b>${plural(entries, 'entry')}</b>` : '', goals ? `<b>${plural(goals, 'goal')}</b>` : ''].filter(Boolean).join(' and ') || 'Nothing new'} ready to add.${d.dupes ? ` ${plural(d.dupes, 'duplicate')} skipped.` : ''}</p>
+      <p>${[entries ? `<b>${plural(entries, 'entry')}</b>` : '', goals ? `<b>${plural(goals, 'goal')}</b>` : '', reports ? `<b>${plural(reports, 'report')}</b>` : ''].filter(Boolean).join(' and ') || 'Nothing new'} ready to add.${d.dupes ? ` ${plural(d.dupes, 'duplicate')} skipped.` : ''}</p>
       ${undated ? `<p class="note">${undated} had no date I could read, so they're set to today — you can change each one after importing.</p>` : ''}
-      <div class="import-list">${d.rows.slice(0, 200).map(r => r.kind === 'goal'
-        ? `<div><small>Goal</small><br>${esc(r.title)}</div>`
+      <div class="import-list">${d.rows.slice(0, 200).map(r => r.kind === 'goal' || r.kind === 'report'
+        ? `<div><small>${r.kind === 'goal' ? 'Goal' : 'Report'}</small><br>${esc(r.title)}</div>`
         : `<div><small>${esc(fmtShort(r.date))}${r.undated ? ' (no date found)' : ''}</small><br>${esc(r.title || (r.body || '').slice(0, 90))}</div>`).join('')}
         ${d.rows.length > 200 ? `<div><small>…and ${d.rows.length - 200} more</small></div>` : ''}</div>
       <div class="row"><button class="btn primary" data-act="commitImport" ${d.rows.length ? '' : 'disabled'}>Add ${plural(d.rows.length, 'item')}</button><button class="btn" data-act="cancelImport">Cancel</button></div>
@@ -1243,6 +1347,11 @@ const ACT = {
     toast('Entry deleted');
     go('#/entries');
   },
+  async deleteReport(el) {
+    if (!confirm('Delete this report?')) return;
+    await removeItem(el.dataset.id);
+    go('#/reports');
+  },
   async deleteGoal(el) {
     if (!confirm('Delete this goal? Entries tagged with it are kept.')) return;
     await removeItem(el.dataset.id);
@@ -1300,7 +1409,8 @@ const ACT = {
     if (linked.size) await saveItems([...linked.values()]);
     S.importDraft = null;
     toast(`Added ${plural(items.length, 'item')}${linked.size ? ` · linked ${plural(linked.size, 'entry')} to goals` : ''}`);
-    go('#/entries');
+    const rep = items.find(i => i.kind === 'report');
+    go(rep ? '#/report/' + rep.id : items.every(i => i.kind === 'goal') ? '#/goals' : '#/entries');
   },
   cancelImport() { S.importDraft = null; $('#imp-preview').innerHTML = ''; },
   exportBackup: () => exportBackup().catch(e => toast(e.message)),
