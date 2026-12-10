@@ -2,7 +2,7 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -315,7 +315,7 @@ async function removeItem(id) {
 const allEntries = () => [...S.items.values()].filter(i => i.kind === 'entry')
   .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
 const allGoals = () => [...S.items.values()].filter(i => i.kind === 'goal')
-  .sort((a, b) => (a.target || '9999').localeCompare(b.target || '9999') || (a.created || 0) - (b.created || 0));
+  .sort((a, b) => (b.since || '').localeCompare(a.since || '') || (a.created || 0) - (b.created || 0));
 
 /* ---------- photos ---------- */
 async function shrinkImage(file) {
@@ -685,6 +685,8 @@ function parseJsonImport(obj) {
         kind: 'goal', title: String(title || body.slice(0, 60)), why: e.why || body, area: e.area || '',
         status: ['active', 'paused', 'done'].includes(e.status) ? e.status : 'active',
         target: parseDateLoose(e.target) || '', tag: slug(e.tag || title),
+        since: parseDateLoose(e.since ?? e.set_on ?? e.date) || '',
+        fromDate: parseDateLoose(e.from_date ?? e.fromDate) || '', fromTitle: String(e.from_title ?? e.fromTitle ?? ''),
         milestones: (e.milestones || []).map(m => (typeof m === 'string' ? { t: m, done: false } : { t: String(m.t || m.text || ''), done: !!m.done })),
       });
       continue;
@@ -865,7 +867,7 @@ function goalCard(g) {
   const pct = goalProgress(g);
   const linked = allEntries().filter(e => (e.tags || []).some(t => slug(t) === g.tag)).length;
   return `<button class="entry goal" data-act="nav" data-href="#/goal/${g.id}">
-    <div class="meta">${[g.area ? esc(g.area) : '', g.target ? `by ${esc(fmtShort(g.target))}` : '', plural(linked, 'entry')].filter(Boolean).join(' · ')}</div>
+    <div class="meta">${[g.area ? esc(g.area) : '', g.since ? `set ${esc(fmtShort(g.since))}` : '', g.target ? `by ${esc(fmtShort(g.target))}` : '', plural(linked, 'entry')].filter(Boolean).join(' · ')}</div>
     <h4>${esc(g.title)}</h4>
     ${g.why ? `<p>${esc(g.why)}</p>` : ''}
     ${pct !== null ? `<div class="bar"><i data-w="${pct}"></i></div>` : ''}
@@ -988,6 +990,7 @@ const VIEWS = {
         <div class="row"><button class="btn small" data-act="nav" data-href="#/goaledit/${g.id}">Edit</button><button class="btn small danger" data-act="deleteGoal" data-id="${g.id}">Delete</button></div>
       </div>
       <div class="reader-date"><span class="status ${esc(g.status)}">${esc(g.status)}</span>${g.area ? ` · ${esc(g.area)}` : ''}${g.target ? ` · by ${esc(fmtDate(g.target))}` : ''}</div>
+      ${g.since ? `<p class="note">Set on ${esc(fmtDate(g.since))}${g.fromTitle || g.fromDate ? ` — from your entry “${esc(g.fromTitle || fmtShort(g.fromDate))}”` : ''}</p>` : ''}
       <h2>${esc(g.title)}</h2>
       ${g.why ? `<div class="body">${esc(g.why)}</div>` : ''}
       ${pct !== null ? `<div class="bar"><i data-w="${pct}"></i></div><p class="note">${pct}% of milestones done</p>` : ''}
@@ -1000,13 +1003,14 @@ const VIEWS = {
 
   goaledit(id) {
     const isNew = id === 'new' || !S.items.get(id);
-    const g = isNew ? { id: newId(), kind: 'goal', title: '', area: '', why: '', target: '', status: 'active', tag: '', milestones: [] } : S.items.get(id);
+    const g = isNew ? { id: newId(), kind: 'goal', title: '', area: '', why: '', since: todayISO(), target: '', status: 'active', tag: '', milestones: [] } : S.items.get(id);
     S.edit = { goal: structuredClone(g), isNew };
     return `<form class="editor goal-editor stack" data-form="goal">
       <div class="row between"><button type="button" class="btn small" data-act="back">Cancel</button><button class="btn primary small" type="submit">Save</button></div>
       <input class="title-input" type="text" name="title" placeholder="What do you want?" value="${esc(g.title)}" required maxlength="160">
       <div class="opts">
         <label class="field">Area<input type="text" name="area" list="areas" value="${esc(g.area)}"><datalist id="areas">${AREAS.map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
+        <label class="field">Set on<input type="date" name="since" value="${esc(g.since || '')}"></label>
         <label class="field">Target date<input type="date" name="target" value="${esc(g.target)}"></label>
         <label class="field">Status<select name="status">${['active', 'paused', 'done'].map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       </div>
@@ -1137,7 +1141,7 @@ function importPreviewHTML(d) {
   const undated = d.rows.filter(r => r.undated).length;
   return `<h3 class="sec">Preview</h3>
     <div class="card stack">
-      <p><b>${plural(entries, 'entry')}</b>${goals ? ` and <b>${plural(goals, 'goal')}</b>` : ''} ready to add.${d.dupes ? ` ${plural(d.dupes, 'duplicate')} skipped.` : ''}</p>
+      <p>${[entries ? `<b>${plural(entries, 'entry')}</b>` : '', goals ? `<b>${plural(goals, 'goal')}</b>` : ''].filter(Boolean).join(' and ') || 'Nothing new'} ready to add.${d.dupes ? ` ${plural(d.dupes, 'duplicate')} skipped.` : ''}</p>
       ${undated ? `<p class="note">${undated} had no date I could read, so they're set to today — you can change each one after importing.</p>` : ''}
       <div class="import-list">${d.rows.slice(0, 200).map(r => r.kind === 'goal'
         ? `<div><small>Goal</small><br>${esc(r.title)}</div>`
@@ -1283,8 +1287,19 @@ const ACT = {
       return it;
     });
     for (let i = 0; i < items.length; i += 200) await saveItems(items.slice(i, i + 200));
+    // Tag each goal's source entry so it shows up under the goal
+    const linked = new Map();
+    for (const g of items.filter(i => i.kind === 'goal' && i.fromDate && i.tag)) {
+      for (const e of allEntries()) {
+        if (e.date !== g.fromDate || (g.fromTitle && (e.title || '') !== g.fromTitle && !(e.body || '').startsWith(g.fromTitle))) continue;
+        const ent = linked.get(e.id) || e;
+        if (!(ent.tags || []).some(t => slug(t) === g.tag)) ent.tags = [...(ent.tags || []), g.tag];
+        linked.set(e.id, ent);
+      }
+    }
+    if (linked.size) await saveItems([...linked.values()]);
     S.importDraft = null;
-    toast(`Added ${plural(items.length, 'item')}`);
+    toast(`Added ${plural(items.length, 'item')}${linked.size ? ` · linked ${plural(linked.size, 'entry')} to goals` : ''}`);
     go('#/entries');
   },
   cancelImport() { S.importDraft = null; $('#imp-preview').innerHTML = ''; },
@@ -1419,6 +1434,7 @@ const FORM = {
     g.target = f.target.value;
     g.status = f.status.value;
     g.why = f.why.value.trim();
+    g.since = f.since.value;
     g.tag = slug(f.tag.value) || slug(g.title);
     g.milestones = f.milestones.value.split('\n').map(s => s.trim()).filter(Boolean).map(t => ({ t, done: !!old.get(t) }));
     await saveItem(g);
