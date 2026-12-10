@@ -1,4 +1,4 @@
-# Vellum
+# Dawn
 
 A private, encrypted journal and second brain that installs on iPhone, iPad and Mac.
 

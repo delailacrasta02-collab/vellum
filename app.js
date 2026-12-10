@@ -1,8 +1,8 @@
-// Vellum — a private, encrypted journal.
+// Dawn — a private, encrypted journal.
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -180,8 +180,8 @@ async function enrollPasskey(raw) {
   const salt = S.meta.prfSalt;
   const cred = await navigator.credentials.create({
     publicKey: {
-      rp: { name: 'Vellum' },
-      user: { id: rand(16), name: 'Vellum journal', displayName: 'Vellum journal' },
+      rp: { name: 'Dawn' },
+      user: { id: rand(16), name: 'Dawn journal', displayName: 'Dawn journal' },
       challenge: rand(32),
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
@@ -423,7 +423,7 @@ async function readBlob(cfg, sha) {
   return JSON.parse(td.decode(b64ToBytes(r.json.content)));
 }
 async function putFile(cfg, path, obj, sha) {
-  const body = { message: 'Vellum sync', content: bytesToB64(te.encode(JSON.stringify(obj))) };
+  const body = { message: 'Dawn sync', content: bytesToB64(te.encode(JSON.stringify(obj))) };
   if (sha) body.sha = sha;
   const r = await ghApi(cfg, `${repoPath(cfg)}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'PUT', body });
   if (r.status === 200 || r.status === 201) return r.json.content.sha;
@@ -560,7 +560,7 @@ async function exportBackup() {
     format: 'vellum-backup', version: 1, exported: new Date().toISOString(),
     meta: S.meta, items: await DB.all('items'), atts: await DB.all('atts'),
   };
-  const name = `Vellum backup ${todayISO()}.json`;
+  const name = `Dawn backup ${todayISO()}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? 'iPad' : ''))) {
@@ -575,8 +575,8 @@ async function exportBackup() {
 }
 async function readBackupFile(file) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch { throw new Error("That file isn't a Vellum backup."); }
-  if (data?.format !== 'vellum-backup' || !data.meta?.pass) throw new Error("That file isn't a Vellum backup.");
+  try { data = JSON.parse(await file.text()); } catch { throw new Error("That file isn't a Dawn backup."); }
+  if (data?.format !== 'vellum-backup' || !data.meta?.pass) throw new Error("That file isn't a Dawn backup.");
   return data;
 }
 async function mergeBackup(data) {
@@ -664,7 +664,7 @@ function parseTextImport(text, fallbackDate, fallbackTitle) {
   return result;
 }
 function parseJsonImport(obj) {
-  if (obj?.format === 'vellum-backup') throw new Error('This is a full Vellum backup — restore it from Settings → Backups instead.');
+  if (obj?.format === 'vellum-backup') throw new Error('This is a full Dawn backup — restore it from Settings → Backups instead.');
   const arr = Array.isArray(obj) ? obj : obj?.entries || obj?.items || obj?.data || obj?.notes;
   if (!Array.isArray(arr)) throw new Error("Couldn't find a list of entries in that JSON file.");
   const out = [];
@@ -743,7 +743,7 @@ const app = () => $('#app');
 function render(html) { app().innerHTML = html; }
 
 function lockShell(inner) {
-  return `<div class="lock"><div class="lock-card"><div class="mark">V</div><h1>Vellum</h1>${inner}</div></div>`;
+  return `<div class="lock"><div class="lock-card"><div class="mark">D</div><h1>Dawn</h1>${inner}</div></div>`;
 }
 async function renderLocked() {
   if (!S.meta) {
@@ -751,7 +751,7 @@ async function renderLocked() {
       <div class="choices">
         <button class="choice" data-act="goCreate"><strong>Start a new journal</strong><span>Set it up on this device for the first time.</span></button>
         <button class="choice" data-act="goConnect"><strong>Open my synced journal</strong><span>Already set up on another device with GitHub sync.</span></button>
-        <button class="choice" data-act="goRestore"><strong>Restore from a backup file</strong><span>Use a Vellum backup you exported.</span></button>
+        <button class="choice" data-act="goRestore"><strong>Restore from a backup file</strong><span>Use a Dawn backup you exported.</span></button>
       </div>`));
     return;
   }
@@ -827,7 +827,7 @@ function shell(name, inner) {
   const syncLine = S.gh ? `<div class="sync-pill" data-sync-status>${esc(S.syncStatus || 'Synced ' + ago(S.lastSync))}</div>` : `<div class="sync-pill">This device only</div>`;
   return `<div class="shell">
     <nav class="side" aria-label="Main">
-      <div class="brand"><span class="dot">V</span>Vellum</div>
+      <div class="brand"><span class="dot">D</span>Dawn</div>
       ${NAV.map(n => btn(n)).join('')}
       <div class="spacer"></div>
       ${syncLine}
@@ -1050,7 +1050,7 @@ const VIEWS = {
         <p class="note"><b>Day One:</b> export as JSON and choose the .json file inside the zip.</p>
         <p class="note"><b>Notes, Google Docs, Word:</b> save or copy as plain text. Put a date line above each entry; dates like 2025-03-14, 14 March 2025, March 14, 2025 or 14/03/2025 (day first) are recognised.</p>
         <p class="note"><b>Physical journals:</b> photograph the pages and send them to Claude in chat. Claude can transcribe the handwriting into a .json file you import here. Or attach the photos to an entry directly.</p>
-        <p class="note"><b>From Claude:</b> ask Claude for a Vellum import file. The format is a JSON list of {"date", "title", "text", "tags", "source"} — goals can be included with "kind": "goal".</p>
+        <p class="note"><b>From Claude:</b> ask Claude for a Dawn import file. The format is a JSON list of {"date", "title", "text", "tags", "source"} — goals can be included with "kind": "goal".</p>
         <p class="note">Entries you've already imported are skipped automatically.</p>
       </div>`;
   },
@@ -1081,7 +1081,7 @@ const VIEWS = {
   settings() {
     const pks = (S.meta.passkeys || []).length;
     return `<h2 class="page">Settings</h2>
-      <p class="page-sub">Vellum ${VERSION} · everything is encrypted on your device</p>
+      <p class="page-sub">Dawn ${VERSION} · everything is encrypted on your device</p>
 
       <h3 class="sec">Security</h3>
       <div class="card stack">
@@ -1275,7 +1275,7 @@ function syncConnectedHTML() {
   return `<div class="row between"><div><b>${esc(S.gh.owner)}/${esc(S.gh.repo)}</b><p class="note" data-sync-status>${esc(S.syncStatus || 'Synced ' + ago(S.lastSync))}</p></div>
       <button class="btn small" data-act="syncNow">Sync now</button></div>
     ${S.syncError && /problem/i.test(S.syncStatus) ? `<p class="err">${esc(S.syncError)}</p>` : ''}
-    <p class="note">On your other devices: install Vellum, choose “Open my synced journal”, and enter this repository and token.</p>
+    <p class="note">On your other devices: install Dawn, choose “Open my synced journal”, and enter this repository and token.</p>
     <div class="row"><button class="btn small" data-act="disconnect">Stop syncing on this device</button></div>`;
 }
 
@@ -1504,7 +1504,7 @@ const FORM = {
       const tree = await getTree(cfg);
       if (!tree['vault/meta.json']) throw new Error('No journal in that repository yet. Set up sync on your first device, then come back here.');
       const meta = await readBlob(cfg, tree['vault/meta.json']);
-      if (!meta?.pass?.wrap) throw new Error("That repository doesn't contain a Vellum journal.");
+      if (!meta?.pass?.wrap) throw new Error("That repository doesn't contain a Dawn journal.");
       await kv.set('meta', meta);
       await kv.set('remoteShas', {});
       S.meta = meta;
@@ -1738,12 +1738,12 @@ addEventListener('beforeunload', e => { if (S.editorDirty) { e.preventDefault();
 
 async function boot() {
   if (!window.crypto?.subtle || !window.indexedDB) {
-    render(lockShell('<p class="sub">This browser can\'t run Vellum securely. Open it in Safari or Chrome over https.</p>'));
+    render(lockShell('<p class="sub">This browser can\'t run Dawn securely. Open it in Safari or Chrome over https.</p>'));
     return;
   }
   try { await DB.open(); }
   catch {
-    render(lockShell('<p class="sub">Storage is blocked in this browser (private browsing?). Open Vellum in a normal window.</p>'));
+    render(lockShell('<p class="sub">Storage is blocked in this browser (private browsing?). Open Dawn in a normal window.</p>'));
     return;
   }
   S.meta = (await kv.get('meta')) || null;
