@@ -2,7 +2,7 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -793,9 +793,10 @@ const ICONS = {
 const app = () => $('#app');
 function render(html) { app().innerHTML = html; }
 
-function lockShell(inner) {
-  return `<div class="lock"><div class="lock-card"><div class="mark">D</div><h1>Dawn</h1>${inner}</div></div>`;
+function lockShell(inner, title = 'Dawn') {
+  return `<div class="lock"><div class="lock-card"><div class="mark">D</div><h1>${title}</h1>${inner}</div></div>`;
 }
+const WELCOME = 'Welcome back, Delaila';
 async function renderLocked() {
   if (!S.meta) {
     render(lockShell(`<p class="sub">Your private journal. Only you can open it.</p>
@@ -807,14 +808,21 @@ async function renderLocked() {
     return;
   }
   const hasPk = (S.meta.passkeys || []).length > 0 && await passkeyAvailable();
-  render(lockShell(`<p class="sub">Locked</p>
-    ${hasPk ? `<button class="btn primary block" data-act="unlockFace">${ICONS.face} Unlock with Face ID</button><p class="note">or use your passphrase</p>` : ''}
-    <form data-form="unlock" class="stack">
-      <label class="field">Passphrase<input type="password" name="pass" autocomplete="current-password" ${hasPk ? '' : 'autofocus'} required></label>
+  if (!hasPk) return renderLockedPass(false);
+  render(lockShell(`<div class="stack unlock-quick">
+      <button class="btn primary block" data-act="unlockFace">Unlock</button>
       <p class="err"></p>
-      <button class="btn ${hasPk ? '' : 'primary'} block" type="submit">Unlock</button>
-    </form>`));
-  if (!hasPk) setTimeout(() => $('input[name=pass]')?.focus(), 50);
+      <button class="linkish" type="button" data-act="usePassphrase">Passphrase</button>
+    </div>`, WELCOME));
+}
+function renderLockedPass(canGoBack = true) {
+  render(lockShell(`<form data-form="unlock" class="stack">
+      <label class="field">Passphrase<input type="password" name="pass" autocomplete="current-password" required></label>
+      <p class="err"></p>
+      <button class="btn primary block" type="submit">Unlock</button>
+      ${canGoBack ? '<button class="linkish" type="button" data-act="backToUnlock">Back</button>' : ''}
+    </form>`, WELCOME));
+  setTimeout(() => $('input[name=pass]')?.focus(), 50);
 }
 function renderCreate() {
   render(lockShell(`<p class="sub">Choose a passphrase</p>
@@ -1394,15 +1402,17 @@ const ACT = {
     if (S.editorDirty && !confirm('Lock without saving?')) return;
     lock();
   },
+  usePassphrase: () => renderLockedPass(true),
+  backToUnlock: () => renderLocked(),
   async unlockFace(el) {
-    busy(el, true, 'Waiting for Face ID…');
+    busy(el, true, 'Unlocking…');
     try {
       const raw = await rawKeyFromPasskey();
       await startSession(raw);
       raw.fill(0);
     } catch (e) {
       busy(el, false);
-      setErr($('form[data-form=unlock]'), e.name === 'NotAllowedError' ? 'Face ID was cancelled. Try again or use your passphrase.' : "Face ID didn't work here. Use your passphrase.");
+      setErr(el.parentElement, e.name === 'NotAllowedError' ? 'Unlock was cancelled. Tap Unlock to try again, or use your passphrase.' : "That didn't work on this device. Use your passphrase.");
     }
   },
   async enrollNow(el) {

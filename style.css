@@ -361,3 +361,6 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
   .tabbar .nav-btn { font-size: 10px; padding: 6px 0; }
   .seg button { padding: 8px 8px; font-size: 14px; }
 }
+
+.lock h1 + .stack, .lock h1 + form { margin-top: 22px; }
+.unlock-quick .linkish { align-self: center; }
