@@ -2,7 +2,7 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -567,6 +567,42 @@ async function markEverythingForUpload() {
 }
 
 /* ============================== backups ============================== */
+async function saveOrShare(name, blob) {
+  const file = new File([blob], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? 'iPad' : ''))) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function exportReadable() {
+  const items = [...S.items.values()];
+  const byDate = (a, b) => String(a.date || a.since || a.made_on || '').localeCompare(String(b.date || b.since || b.made_on || ''));
+  const entries = items.filter(i => i.kind === 'entry').sort(byDate).map(e => ({
+    date: e.date || null, title: e.title || '', text: e.body || '', tags: e.tags || [],
+    source: e.source || null, source_label: SOURCES[e.source] || '', photos: (e.photos || []).length,
+  }));
+  const goals = items.filter(i => i.kind === 'goal').map(g => ({
+    kind: 'goal', title: g.title || '', cat: goalCat(g), area: g.area || '', status: g.status || 'active',
+    since: g.since || '', target: g.target || '', why: g.why || '', tag: g.tag || '',
+    from_date: g.fromDate || '', from_title: g.fromTitle || '',
+    milestones: (g.milestones || []).map(m => ({ text: m.t, done: !!m.done })),
+  })).sort((a, b) => a.since.localeCompare(b.since));
+  const reports = items.filter(i => i.kind === 'report').map(r => {
+    const { id, updated, created, ...rest } = r; return rest;
+  });
+  const data = {
+    format: 'dawn-readable', version: 1, app_version: VERSION, exported: new Date().toISOString(),
+    warning: 'NOT ENCRYPTED. This is a plain-text copy of everything in Dawn. Delete it once you are done with it.',
+    counts: { entries: entries.length, goals: goals.length, reports: reports.length },
+    entries, goals, reports,
+  };
+  await saveOrShare(`Dawn readable copy ${todayISO()}.json`, new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+}
 async function exportBackup() {
   const data = {
     format: 'vellum-backup', version: 1, exported: new Date().toISOString(),
@@ -1167,6 +1203,12 @@ const VIEWS = {
         </div>
       </div>
 
+      <h3 class="sec">Readable copy</h3>
+      <div class="card stack">
+        <p class="note">Every entry, goal and report as plain, readable text (photos are counted, not included). <b>It is not encrypted</b>, so delete it once you've used it.</p>
+        <div class="row"><button class="btn small" data-act="exportReadable">Export readable copy</button></div>
+      </div>
+
       <h3 class="sec">Install on your devices</h3>
       <div class="card stack">
         <p class="note"><b>iPhone / iPad:</b> open this page in Safari → Share → Add to Home Screen.</p>
@@ -1470,6 +1512,7 @@ const ACT = {
   },
   cancelImport() { S.importDraft = null; $('#imp-preview').innerHTML = ''; },
   exportBackup: () => exportBackup().catch(e => toast(e.message)),
+  exportReadable: () => exportReadable().catch(e => toast(e.message)),
   async syncNow() { await sync({ manual: true }); if (S.route?.name === 'settings') route(); },
   async disconnect() {
     if (!confirm('Stop syncing on this device? Your data stays here and in GitHub.')) return;
