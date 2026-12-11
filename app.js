@@ -2,12 +2,12 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
-  here: 'Written here', paper: 'Physical journal', app: 'Journal app',
-  claude: 'Claude', notes: 'Notes', other: 'Other',
+  here: 'Written here', paper: 'Physical journal', app: 'Journal notebook',
+  claude: 'Claude', notes: 'Notes', other: 'Voice memo',
 };
 const AREAS = ['School', 'University', 'Ventures', 'Health & fitness', 'Relationships',
   'Personal growth', 'Creative', 'Money', 'Family', 'Other'];
