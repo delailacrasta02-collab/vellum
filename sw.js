@@ -1,7 +1,7 @@
 // Dawn service worker: makes the app open offline and install like an app.
 // It only caches the app's own code and fonts — never your journal data,
 // which lives encrypted in IndexedDB, and never anything from GitHub's API.
-const CACHE = 'vellum-v1.4.2';
+const CACHE = 'vellum-v1.4.3';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

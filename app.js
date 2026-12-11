@@ -2,7 +2,8 @@
 // Everything you write is encrypted on this device (AES-256-GCM) before it is
 // stored or synced. The key only exists in memory while the app is unlocked.
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
+const GOAL_STATUSES = ['active', 'paused', 'done', 'irrelevant'];
 const ITER = 600000;                       // PBKDF2 iterations for the passphrase
 const SHARDS = '0123456789abcdef'.split('');
 const SOURCES = {
@@ -739,7 +740,7 @@ function parseJsonImport(obj) {
       out.push({
         kind: 'goal', title: String(title || body.slice(0, 60)), why: e.why || body, area: e.area || '',
         cat: CAT_LABEL[e.cat] ? e.cat : undefined,
-        status: ['active', 'paused', 'done'].includes(e.status) ? e.status : 'active',
+        status: GOAL_STATUSES.includes(e.status) ? e.status : 'active',
         target: parseDateLoose(e.target) || '', tag: slug(e.tag || title),
         since: parseDateLoose(e.since ?? e.set_on ?? e.date) || '',
         fromDate: parseDateLoose(e.from_date ?? e.fromDate) || '', fromTitle: String(e.from_title ?? e.fromTitle ?? ''),
@@ -1040,14 +1041,16 @@ const VIEWS = {
     const tab = CAT_LABEL[S.goalTab] ? S.goalTab : 'pursuits';
     const all = allGoals();
     const goals = all.filter(g => goalCat(g) === tab);
-    const tabs = `<div class="seg">${GOAL_CATS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="goalTab" data-v="${k}">${l} <small>${all.filter(g => goalCat(g) === k).length}</small></button>`).join('')}</div>`;
+    const tabs = `<div class="seg">${GOAL_CATS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="goalTab" data-v="${k}">${l} <small>${all.filter(g => goalCat(g) === k && g.status !== 'irrelevant').length}</small></button>`).join('')}</div>`;
+    const irr = goals.filter(g => g.status === 'irrelevant');
+    const irrDrop = inner => irr.length ? `<details class="irrelevant-drop"><summary>Irrelevant <small>${irr.length}</small></summary>${inner}</details>` : '';
     const blurb = GOAL_CATS.find(c => c[0] === tab)[2];
     if (tab === 'someday') {
-      const open = goals.filter(g => g.status !== 'done'), done = goals.filter(g => g.status === 'done');
+      const open = goals.filter(g => g.status !== 'done' && g.status !== 'irrelevant'), done = goals.filter(g => g.status === 'done');
       const row = g => `<div class="someday-row ${g.status === 'done' ? 'done' : ''}"><input type="checkbox" data-change="toggleSomeday" data-id="${g.id}" ${g.status === 'done' ? 'checked' : ''} aria-label="Done"><button class="linkrow" data-act="nav" data-href="#/goal/${g.id}">${esc(g.title)}${g.since ? `<small>${esc(fmtShort(g.since))}</small>` : ''}</button></div>`;
       return `<h2 class="page">Goals</h2>${tabs}<p class="page-sub">${blurb}</p>
         <form class="row someday-add" data-form="somedayAdd"><input type="text" name="t" placeholder="Something you want to do…" required maxlength="160" class="grow"><button class="btn primary small" type="submit">Add</button></form>
-        ${goals.length ? `<div class="card someday">${open.map(row).join('')}${done.length ? `<h3 class="sec">Done</h3>${done.map(row).join('')}` : ''}</div>`
+        ${goals.length ? `<div class="card someday">${open.map(row).join('')}${done.length ? `<h3 class="sec">Done</h3>${done.map(row).join('')}` : ''}</div>${irrDrop(`<div class="card someday">${irr.map(row).join('')}</div>`)}`
           : `<div class="empty"><span class="serif">Nothing here yet.</span>Learn to mix, go on a trek, start a vinyl collection…</div>`}`;
     }
     const sec = (st, label) => {
@@ -1056,7 +1059,7 @@ const VIEWS = {
     };
     return `<div class="row between"><h2 class="page">Goals</h2><button class="btn primary small" data-act="nav" data-href="#/goaledit/new">New goal</button></div>
       ${tabs}<p class="page-sub">${blurb} Tag an entry with a goal to link your writing to it.</p>
-      ${goals.length ? sec('active', 'Active') + sec('paused', 'Paused') + sec('done', 'Done')
+      ${goals.length ? sec('active', 'Active') + sec('paused', 'Paused') + sec('done', 'Done') + irrDrop(`<div class="grid2">${irr.map(goalCard).join('')}</div>`)
         : `<div class="empty"><span class="serif">No goals here yet.</span>Add one — big or small. Your entries will gather under it as you write.</div>`}`;
   },
 
@@ -1095,7 +1098,7 @@ const VIEWS = {
         <label class="field">Area<input type="text" name="area" list="areas" value="${esc(g.area)}"><datalist id="areas">${AREAS.map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
         <label class="field">Set on<input type="date" name="since" value="${esc(g.since || '')}"></label>
         <label class="field">Target date<input type="date" name="target" value="${esc(g.target)}"></label>
-        <label class="field">Status<select name="status">${['active', 'paused', 'done'].map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+        <label class="field">Status<select name="status">${GOAL_STATUSES.map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       </div>
       <label class="field">Why it matters<textarea name="why" rows="4">${esc(g.why)}</textarea></label>
       <label class="field">Milestones — one per line<textarea name="milestones" rows="5" placeholder="Draft personal statement&#10;Get feedback from Ms. Archana">${esc((g.milestones || []).map(m => m.t).join('\n'))}</textarea></label>

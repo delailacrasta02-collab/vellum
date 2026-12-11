@@ -364,3 +364,8 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
 
 .lock h1 + .stack, .lock h1 + form { margin-top: 22px; }
 .unlock-quick .linkish { align-self: center; }
+.status.irrelevant { opacity: .7; text-decoration: line-through; }
+.irrelevant-drop { margin-top: 26px; }
+.irrelevant-drop > summary { padding: 8px 0; }
+.irrelevant-drop[open] > summary { margin-bottom: 10px; }
+.irrelevant-drop .goal, .irrelevant-drop .someday-row { opacity: .7; }
