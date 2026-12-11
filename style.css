@@ -342,3 +342,22 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
   .rb-cols { gap: 3px; }
   .rb-col-l { font-size: 9.5px; }
 }
+
+/* ---------- sections ---------- */
+.seg { display: flex; gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 6px 0 14px; overflow-x: auto; }
+.seg button { flex: 1; border: 0; background: none; border-radius: 9px; padding: 8px 12px; cursor: pointer; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.seg button small { color: var(--ink-3); font-weight: 400; margin-left: 2px; }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.someday-add { margin-bottom: 12px; flex-wrap: nowrap; }
+.someday { padding: 6px 14px; }
+.someday-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.someday-row:last-child { border-bottom: 0; }
+.someday-row input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex-shrink: 0; }
+.linkrow { flex: 1; text-align: left; background: none; border: 0; padding: 13px 0; cursor: pointer; font: 18px/1.35 var(--serif); color: var(--ink); display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.linkrow small { font: 12px var(--sans); color: var(--ink-3); white-space: nowrap; }
+.someday-row.done .linkrow { color: var(--ink-3); text-decoration: line-through; }
+.someday .sec { margin: 16px 0 4px; }
+@media (max-width: 760px) {
+  .tabbar .nav-btn { font-size: 10px; padding: 6px 0; }
+  .seg button { padding: 8px 8px; font-size: 14px; }
+}
